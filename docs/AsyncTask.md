@@ -1,6 +1,6 @@
 # AsyncTask
 
-Defined in asynctask@2.0.1
+Defined in asynctask@2.0.2
 
 This module provides a way to run tasks asynchronously.
 
