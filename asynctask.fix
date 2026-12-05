@@ -6,10 +6,10 @@
 module AsyncTask;
 
 import Std::{
-    loop_m, mark_threaded, undefined, Bool, Box, I64, IO, Lazy, Ptr, Box::{make, @value}, 
+    loop_m, undefined, Bool, I64, IO, Lazy, Ptr, 
     FFI::{
-        boxed_from_retained_ptr, boxed_to_retained_ptr, get_funptr_release, get_funptr_retain, Destructor, 
-        Destructor::{borrow_io, make}
+        get_funptr_release_for_thread, get_funptr_retain_for_thread, pack_for_thread, unpack_from_thread, 
+        Destructor, Destructor::{borrow_io, make}
     }, 
     Functor::map, IO::{from_runner, unsafe_perform}, LoopState::{break_m, continue_m}, Monad::pure
 };
@@ -20,12 +20,12 @@ type Task a = unbox struct { dtor : Destructor TaskHandle };
 // A native handle of a task. This type is used only for implementation.
 type TaskHandle = Ptr;
 
-// Runs the task that `task_ptr`, a retained pointer to a `Box (IO Ptr)`, points to, and returns the
-// retained pointer the task produces.
+// Runs the task that `task_ptr`, a pointer `pack_for_thread` returned for an `IO Ptr`, holds, and
+// returns the pointer the task produces.
 _run_task_function : Ptr -> IO Ptr;
 _run_task_function = |task_ptr| (
-    let task : Box (IO Ptr) = *task_ptr.boxed_from_retained_ptr;
-    task.@value
+    let task : IO Ptr = *task_ptr.unpack_from_thread;
+    task
 );
 
 FFI_EXPORT[_run_task_function, fixasynctask_run_task_function];
@@ -41,8 +41,7 @@ _get_io : Task a -> IO a;
 _get_io = |task| (
     task.@dtor.borrow_io(|task_handle|
         let task_result_ptr = *FFI_CALL_IO[Ptr fixasynctask_thread_get_task_result(Ptr), task_handle];
-        let boxed = *task_result_ptr.boxed_from_retained_ptr;
-        pure $ boxed.Box::@value
+        task_result_ptr.unpack_from_thread
     )
 );
 
@@ -68,23 +67,19 @@ make = |task| (
 // Internal implementation of `Task::make` and `AsyncIOTask::make`.
 _make_io : IO a -> IO (Task a);
 _make_io = |task| (
-    let lazy_box_a : Lazy (Box a) = |_| undefined("");
+    let lazy_a : Lazy a = |_| undefined("");
 
-    // Create task function to be run on a thread.
+    // Create task function to be run on a thread. It hands the result over to the thread that gets it.
     let task : IO Ptr = do {
-        // Run the task function.
         let result = *task;
-        // Return the boxed and threaded value.
-        let boxed = mark_threaded(Box::make(result));
-        boxed.boxed_to_retained_ptr
+        result.pack_for_thread
     };
-    let task : Box (IO Ptr) = Box::make(task).mark_threaded;
 
     // Get the native handle of the task.
     let task_handle : TaskHandle = *FFI_CALL_IO[Ptr fixasynctask_thread_create_task(Ptr, Ptr, Ptr), 
-        *task.boxed_to_retained_ptr,
-        lazy_box_a.get_funptr_release,
-        lazy_box_a.get_funptr_retain
+        *task.pack_for_thread,
+        lazy_a.get_funptr_release_for_thread,
+        lazy_a.get_funptr_retain_for_thread
     ];
 
     // In the destructor, release the task handle.
@@ -143,8 +138,6 @@ namespace Var {
 
     type VarHandle = Ptr;
 
-    type VarValue a = box struct { value : a };
-
     // Get a value stored in a `Var`.
     get : Var a -> IO a;
     get = |Var { _dtor : dtor }| (
@@ -152,8 +145,7 @@ namespace Var {
             FFI_CALL_IO[() fixasynctask_thread_var_lock(Ptr), handle];;
             let ptr = *FFI_CALL_IO[Ptr fixasynctask_thread_var_get(Ptr), handle];
             FFI_CALL_IO[() fixasynctask_thread_var_unlock(Ptr), handle];;
-            let boxed = *ptr.boxed_from_retained_ptr;
-            pure $ boxed.VarValue::@value
+            ptr.unpack_from_thread
         )
     );
 
@@ -163,8 +155,7 @@ namespace Var {
         dtor.borrow_io(|handle|
             FFI_CALL_IO[() fixasynctask_thread_var_lock(Ptr), handle];;
             let ptr = *FFI_CALL_IO[Ptr fixasynctask_thread_var_get(Ptr), handle];
-            let boxed = *ptr.boxed_from_retained_ptr;
-            let res = *act(boxed.VarValue::@value);
+            let res = *act(*ptr.unpack_from_thread);
             FFI_CALL_IO[() fixasynctask_thread_var_unlock(Ptr), handle];;
             pure $ res
         )
@@ -173,12 +164,11 @@ namespace Var {
     // Create a new `Var` object.
     make : a -> IO (Var a);
     make = |value| (
-        let value = mark_threaded(VarValue { value : value });
-        let lazy_value = |_| value;
+        let lazy_a : Lazy a = |_| undefined("");
         let handle = *FFI_CALL_IO[Ptr fixasynctask_thread_var_create(Ptr, Ptr, Ptr), 
-            *value.boxed_to_retained_ptr,
-            lazy_value.get_funptr_release,
-            lazy_value.get_funptr_retain
+            *value.pack_for_thread,
+            lazy_a.get_funptr_release_for_thread,
+            lazy_a.get_funptr_retain_for_thread
         ];
         let dtor = *Destructor::make(handle, |handle| IO::from_runner $ |ios| (
             let (ios, _) = FFI_CALL_IOS[() fixasynctask_thread_var_destroy(Ptr), handle, ios];
@@ -194,8 +184,7 @@ namespace Var {
     // Set a value to a `Var`.
     set : a -> Var a -> IO ();
     set = |value, Var { _dtor : dtor }| (
-        let value = mark_threaded(VarValue { value : value });
-        let ptr = *value.boxed_to_retained_ptr;
+        let ptr = *value.pack_for_thread;
         dtor.borrow_io(|handle|
             FFI_CALL_IO[() fixasynctask_thread_var_lock(Ptr), handle];;
             FFI_CALL_IO[() fixasynctask_thread_var_set(Ptr, Ptr), handle, ptr];;
@@ -219,8 +208,7 @@ namespace Var {
             FFI_CALL_IO[() fixasynctask_thread_var_lock(Ptr), handle];;
             let ok_val = *loop_m((), |_| (
                 let ptr = *FFI_CALL_IO[Ptr fixasynctask_thread_var_get(Ptr), handle];
-                let boxed = *ptr.boxed_from_retained_ptr;
-                let val = boxed.VarValue::@value;
+                let val = *ptr.unpack_from_thread;
                 if cond(val) {
                     break_m $ val
                 } else {
