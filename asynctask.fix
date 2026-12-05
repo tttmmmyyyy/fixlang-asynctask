@@ -20,9 +20,13 @@ type Task a = unbox struct { dtor : Destructor TaskHandle };
 // A native handle of a task. This type is used only for implementation.
 type TaskHandle = Ptr;
 
-// Evaluate the boxed lazy pointer.
-_run_task_function : Box (IO Ptr) -> IO Ptr;
-_run_task_function = Box::@value;
+// Runs the task that `task_ptr`, a retained pointer to a `Box (IO Ptr)`, points to, and returns the
+// retained pointer the task produces.
+_run_task_function : Ptr -> IO Ptr;
+_run_task_function = |task_ptr| (
+    let task : Box (IO Ptr) = *task_ptr.boxed_from_retained_ptr;
+    task.@value
+);
 
 FFI_EXPORT[_run_task_function, fixasynctask_run_task_function];
 
