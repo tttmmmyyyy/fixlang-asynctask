@@ -1,6 +1,6 @@
 # AsyncTask
 
-Defined in asynctask@2.0.2
+Defined in asynctask@3.0.0
 
 This module provides a way to run tasks asynchronously.
 
@@ -172,14 +172,6 @@ assert_eq(|_|"", *counter.get, num_tasks)
 #### VarHandle
 
 Defined as: `type VarHandle = Std::Ptr`
-
-#### VarValue
-
-Defined as: `type VarValue a = box struct { ...fields... }`
-
-##### field `value`
-
-Type: `a`
 
 ## Traits and aliases
 
