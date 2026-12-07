@@ -15,10 +15,10 @@ import Std::{
 };
 
 // A type for a computation task that runs asynchronously.
-type Task a = unbox struct { dtor : Destructor TaskHandle };
+type Task a = unbox struct { _dtor : Destructor _TaskHandle };
 
-// A native handle of a task. This type is used only for implementation.
-type TaskHandle = Ptr;
+// A native handle of a task.
+type _TaskHandle = Ptr;
 
 // Runs the task that `task_ptr`, a pointer `pack_for_thread` returned for an `IO Ptr`, holds, and
 // returns the pointer the task produces.
@@ -39,7 +39,7 @@ get = |task| task._get_io.unsafe_perform;
 // Internal implementation of `Task::get` and `AsyncIOTask::get`.
 _get_io : Task a -> IO a;
 _get_io = |task| (
-    task.@dtor.borrow_io(|task_handle|
+    task.@_dtor.borrow_io(|task_handle|
         let task_result_ptr = *FFI_CALL_IO[Ptr fixasynctask_thread_get_task_result(Ptr), task_handle];
         task_result_ptr.unpack_from_thread
     )
@@ -76,7 +76,7 @@ _make_io = |task| (
     };
 
     // Get the native handle of the task.
-    let task_handle : TaskHandle = *FFI_CALL_IO[Ptr fixasynctask_thread_create_task(Ptr, Ptr, Ptr), 
+    let task_handle : _TaskHandle = *FFI_CALL_IO[Ptr fixasynctask_thread_create_task(Ptr, Ptr, Ptr), 
         *task.pack_for_thread,
         lazy_a.get_funptr_release_for_thread,
         lazy_a.get_funptr_retain_for_thread
@@ -87,7 +87,7 @@ _make_io = |task| (
         let (ios, _) = FFI_CALL_IOS[() fixasynctask_thread_release_task(Ptr), task_handle, ios];
         (ios, nullptr)
     ));
-    Task { dtor : dtor }.pure
+    Task { _dtor : dtor }.pure
 );
 
 // Gets the number of processors (CPU cores) currently available.
@@ -134,9 +134,9 @@ namespace Var {
     // counter.wait(|n| n == num_tasks);;
     // assert_eq(|_|"", *counter.get, num_tasks)
     // ```
-    type Var a = unbox struct { _dtor : Destructor VarHandle };
+    type Var a = unbox struct { _dtor : Destructor _VarHandle };
 
-    type VarHandle = Ptr;
+    type _VarHandle = Ptr;
 
     // Get a value stored in a `Var`.
     get : Var a -> IO a;
