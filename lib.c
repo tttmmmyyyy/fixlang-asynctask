@@ -201,8 +201,8 @@ void fixasynctask_thread_release_task(Task *task)
 }
 
 // A C function exported in "asynctask.fix".
-// This function takes a retained pointer to a value of `Std::Box (IO Ptr)`, runs the action, and returns
-// the pointer it produces.
+// This function takes a pointer `Std::FFI::pack_for_thread` returned for a value of `IO Ptr`, runs the
+// action, and returns the pointer it produces.
 void *fixasynctask_run_task_function(void *function);
 
 // Run a task on this thread.

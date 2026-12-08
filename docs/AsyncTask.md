@@ -1,6 +1,6 @@
 # AsyncTask
 
-Defined in asynctask@2.0.2
+Defined in asynctask@3.0.0
 
 This module provides a way to run tasks asynchronously.
 
@@ -129,16 +129,6 @@ Defined as: `type Task a = unbox struct { ...fields... }`
 
 A type for a computation task that runs asynchronously.
 
-##### field `dtor`
-
-Type: `Std::FFI::Destructor AsyncTask::TaskHandle`
-
-#### TaskHandle
-
-Defined as: `type TaskHandle = Std::Ptr`
-
-A native handle of a task. This type is used only for implementation.
-
 ### namespace AsyncTask::AsyncIOTask
 
 #### IOTask
@@ -168,18 +158,6 @@ range(0, num_tasks).fold_m((), |_, _| (
 counter.wait(|n| n == num_tasks);;
 assert_eq(|_|"", *counter.get, num_tasks)
 ```
-
-#### VarHandle
-
-Defined as: `type VarHandle = Std::Ptr`
-
-#### VarValue
-
-Defined as: `type VarValue a = box struct { ...fields... }`
-
-##### field `value`
-
-Type: `a`
 
 ## Traits and aliases
 
